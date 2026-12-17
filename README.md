@@ -2,6 +2,22 @@
 
 [Open the simulator](https://generalgroovy.github.io/audio-sim/). Explore how virtual speaker positions and listener movement affect browser spatial audio. This is a visualization prototype, not a calibrated room-acoustics model.
 
+## Architecture and design
+
+Moving a speaker changes one position in the scene. The map and audio engine both read that position, which keeps the top-down controls, 3D view and sound aligned.
+
+| Component in [index.html](index.html) | Responsibility |
+| --- | --- |
+| `createSpeaker()` | Pairs a Three.js mesh with an oscillator, filter, gain and HRTF panner. The speaker chains feed a shared master gain. |
+| `updateAudio()` | Copies the meshes’ coordinates to the panners and the camera position to the Web Audio listener. |
+| `serializeWorkspace()` and `validateWorkspace()` | Store both arrangements and the active choice as data that can be checked before restoring the scene. |
+
+**Why the split matters.** Each source can move or change level independently while the master controls the combined output. The panners provide directional cues. They do not model wall reflections or measure room response.
+
+A drag can produce hundreds of pointer events. `beginGesture()` captures the starting workspace and `endGesture()` records the change once, so Undo takes the speaker back to where the drag began.
+
+[Audio tests](tests/audio.test.cjs) · [Browser checks](tests/browser.mjs)
+
 ## Use it
 
 1. The **Room map** shows speakers as numbers and you as the blue arrow, facing forward. Drag a marker to move it. **Speakers** edits the selected speaker; **Listener** moves your listening position.
