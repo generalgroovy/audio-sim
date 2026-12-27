@@ -79,16 +79,17 @@
     @media(max-width:600px) {
       #ui { top:auto; bottom:10px; width:calc(100vw - 20px); max-height:46dvh; overscroll-behavior:contain; scrollbar-width:thin; }
       #movement { position:relative; }
-      .stage { inset:0 0 auto; height:calc(54dvh - 20px); padding:40px 0 30px; box-sizing:border-box; }
+      .stage { inset:0 0 auto; height:calc(54dvh - 20px); padding:40px 0 42px; box-sizing:border-box; }
       #roomMap { width:min(calc(100% - 54px), calc(54dvh - 125px)); }
       .view-switch { top:4px; right:10px; } .view-switch button { min-height:36px; padding:4px 10px; }
-      #mapHint { bottom:0; font-size:11px; }
+      #mapHint { bottom:0; left:6px; right:6px; font-size:11px; line-height:1.25; }
+      #mapStatus { font-size:12px; }
       .map-marker { min-width:40px; min-height:40px; }
 
     }
     @media(max-width:600px) and (max-height:500px) {
       /* Leave room for the listener marker beyond the map edge and its legend. */
-      .stage { padding-bottom:28px; }
+      .stage { padding-bottom:50px; }
     }
   </style>
 </head>
@@ -99,7 +100,7 @@
   <div id="roomMap" role="group" aria-label="Room map. Drag a marker or use arrow keys on it." aria-describedby="mapHint">
     <svg id="mapLink" aria-hidden="true"><line id="speakerLine" stroke="#ffe48a" stroke-width="2" stroke-dasharray="5 5"/></svg>
   </div>
-  <p id="mapHint"><span id="mapStatus" aria-live="off"></span><span id="mapControls">Drag a number or ↑ (you), or use arrow keys.</span></p>
+  <p id="mapHint"><span id="mapStatus" aria-live="off"></span><span id="mapControls">Drag markers or use arrow keys. ↑ is you.</span></p>
 </main>
 <div id="ui">
   <section id="savedWork" aria-labelledby="savedWorkHeading" hidden>
