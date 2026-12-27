@@ -49,7 +49,9 @@
     .map-marker[aria-pressed=true] { background:#655610; border:3px solid #ffda48; color:#fff; z-index:2; }
     .map-marker.listener { background:#164f56; border-radius:8px; border-color:#8be0e5; z-index:3; }
     #mapHint { position:absolute; bottom:12px; left:15px; right:15px; text-align:center; font-size:12px; color:#b8ccd9; margin:0; }
-    #mapStatus { font-size:12px; line-height:1.45; color:#cbd9e6; margin:4px 0 0; }
+    #mapStatus { display:block; font-size:13px; font-weight:600; color:#ffe48a; font-variant-numeric:tabular-nums; }
+    #roomMap[hidden] + #mapHint { background:#11151aef; border-radius:6px; justify-self:center; padding:6px 10px; }
+    #mapLink { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
     #undo { min-width:62px; }
     .comparison { display:flex; gap:6px; } .comparison button { flex:1; }
     .compact { display:flex; align-items:center; justify-content:space-between; gap:8px; } .compact p { margin:0; }
@@ -77,8 +79,8 @@
     @media(max-width:600px) {
       #ui { top:auto; bottom:10px; width:calc(100vw - 20px); max-height:46dvh; overscroll-behavior:contain; scrollbar-width:thin; }
       #movement { position:relative; }
-      .stage { inset:0 0 auto; height:calc(54dvh - 20px); padding-top:35px; box-sizing:border-box; }
-      #roomMap { width:min(calc(100% - 54px), calc(54dvh - 105px)); }
+      .stage { inset:0 0 auto; height:calc(54dvh - 20px); padding:40px 0 30px; box-sizing:border-box; }
+      #roomMap { width:min(calc(100% - 54px), calc(54dvh - 125px)); }
       .view-switch { top:4px; right:10px; } .view-switch button { min-height:36px; padding:4px 10px; }
       #mapHint { bottom:0; font-size:11px; }
       .map-marker { min-width:40px; min-height:40px; }
@@ -94,8 +96,10 @@
 
 <main class="stage" aria-label="Spatial scene">
   <div class="view-switch" role="group" aria-label="Scene view"><button id="mapView" aria-pressed="true">Room map</button><button id="perspectiveView" aria-pressed="false">3D view</button></div>
-  <div id="roomMap" role="group" aria-label="Room map. Drag a marker or use arrow keys on it." aria-describedby="mapHint"></div>
-  <p id="mapHint">Numbers are speakers · ↑ is you, facing forward<br>Drag a marker or focus it and use arrow keys.</p>
+  <div id="roomMap" role="group" aria-label="Room map. Drag a marker or use arrow keys on it." aria-describedby="mapHint">
+    <svg id="mapLink" aria-hidden="true"><line id="speakerLine" stroke="#ffe48a" stroke-width="2" stroke-dasharray="5 5"/></svg>
+  </div>
+  <p id="mapHint"><span id="mapStatus" aria-live="off"></span><span id="mapControls">Drag a number or ↑ (you), or use arrow keys.</span></p>
 </main>
 <div id="ui">
   <section id="savedWork" aria-labelledby="savedWorkHeading" hidden>
@@ -125,7 +129,6 @@
     <div class="position-fields"><label>Left / right (X)<input id="speakerX" type="number" min="-5" max="5" step="0.1"></label><label>Height (Y)<input id="speakerY" type="number" min="0" max="5" step="0.1"></label><label>Front / back (Z)<input id="speakerZ" type="number" min="-5" max="5" step="0.1"></label></div>
     <p class="hint">Scene units. Negative X is left; negative Z is forward.</p>
   </details>
-  <p id="mapStatus" aria-live="off"></p>
   </div>
   </section>
   <section class="control-group" aria-labelledby="listenerHeading">
@@ -498,6 +501,13 @@ function pushHistory(before) {
 }
 function beginGesture() { if (!gestureBefore) gestureBefore = capture(); }
 function endGesture() { const before = gestureBefore; gestureBefore = null; pushHistory(before); }
+// A held key continues the last move until another action intervenes.
+// pushHistory skips blocked steps, so a wall cannot fill the Undo stack.
+function captureMove(movement, repeat) {
+  endGesture();
+  if (repeat && history.at(-1)?.movement === movement) return null;
+  return {...capture(), movement};
+}
 function remember() {
   endGesture();
   const before = capture();
@@ -586,6 +596,32 @@ const mapMarkers = new Map();
 let mapExtent = 7;
 let drag = null;
 function mapObject(key) { return key === 'listener' ? camera : speakers.find(s => String(s.id) === key)?.mesh; }
+function updateSpeakerGuide() {
+  const line = document.getElementById('speakerLine');
+  const status = document.getElementById('mapStatus');
+  if (!selectedSpeaker) {
+    line.setAttribute('visibility','hidden');
+    status.textContent = 'Add a speaker to get started.';
+    return;
+  }
+  const listener = camera.position;
+  const source = selectedSpeaker.mesh.position;
+  line.setAttribute('visibility','visible');
+  line.setAttribute('x1',mapCoordinate(listener.x));
+  line.setAttribute('y1',mapCoordinate(listener.z));
+  line.setAttribute('x2',mapCoordinate(source.x));
+  line.setAttribute('y2',mapCoordinate(source.z));
+
+  const dx = source.x - listener.x, dy = source.y - listener.y, dz = source.z - listener.z;
+  const distance = Math.hypot(dx,dy,dz);
+  // The listener faces negative Z. Ignore rounding noise from repeated key presses.
+  const depth = dz < -0.05 ? 'ahead' : dz > 0.05 ? 'behind' : '';
+  const side = dx < -0.05 ? 'left' : dx > 0.05 ? 'right' : '';
+  const direction = [depth,side].filter(Boolean).join(' ') ||
+    (dy > 0.05 ? 'above' : dy < -0.05 ? 'below' : 'with you');
+  status.textContent = `Speaker ${selectedSpeaker.id} · ${direction} · ${distance.toFixed(1)} scene units`;
+}
+function mapCoordinate(value) { return `${50 + value / (2*mapExtent)*100}%`; }
 function updateMap() {
   if (!mapMarkers) return;
   // Old saves can place the listener far outside the room. Keep it visible and
@@ -605,15 +641,14 @@ function updateMap() {
       roomMap.appendChild(marker);
       mapMarkers.set(item.key,marker);
     }
-    marker.style.left = `${50 + item.position.x / (2*mapExtent)*100}%`;
-    marker.style.top = `${50 + item.position.z / (2*mapExtent)*100}%`;
+    marker.style.left = mapCoordinate(item.position.x);
+    marker.style.top = mapCoordinate(item.position.z);
     const name = item.key === 'listener' ? 'Listener' : `Speaker ${item.key}`;
     marker.setAttribute('aria-label',`${name}, left/right X ${item.position.x.toFixed(1)}, front/back Z ${item.position.z.toFixed(1)}. Arrow keys move.`);
     marker.setAttribute('aria-pressed',String(item.speaker === selectedSpeaker));
     marker.title = name;
   }
-  const distance = selectedSpeaker ? Math.hypot(selectedSpeaker.mesh.position.x-camera.position.x,selectedSpeaker.mesh.position.y-camera.position.y,selectedSpeaker.mesh.position.z-camera.position.z) : 0;
-  document.getElementById('mapStatus').textContent = selectedSpeaker ? `Speaker ${selectedSpeaker.id} · ${distance.toFixed(1)} scene units from you` : 'No speakers.';
+  updateSpeakerGuide();
   updateSaveStatus();
 }
 function placeOnMap(key,x,z) {
@@ -658,11 +693,12 @@ roomMap.addEventListener('keydown',event => {
   const directions = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
   if (!marker || !directions[event.key] || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
-  remember();
+  const before = captureMove(marker.dataset.marker + ':' + event.key, event.repeat);
   const position = mapObject(marker.dataset.marker).position;
   const step = event.shiftKey ? 0.1 : 0.5;
   const [dx,dz] = directions[event.key];
   placeOnMap(marker.dataset.marker,position.x+dx*step,position.z+dz*step);
+  pushHistory(before);
 });
 roomMap.addEventListener('click',event => {
   const key = event.target.closest('[data-marker]')?.dataset.marker;
@@ -670,7 +706,7 @@ roomMap.addEventListener('click',event => {
 });
 function setSceneView(map) {
   roomMap.hidden = !map;
-  document.getElementById('mapHint').hidden = !map;
+  document.getElementById('mapControls').hidden = !map;
   renderer.domElement.hidden = map;
   document.getElementById('mapView').setAttribute('aria-pressed',String(map));
   document.getElementById('perspectiveView').setAttribute('aria-pressed',String(!map));
@@ -719,8 +755,8 @@ function updateListenerReadout() {
   if (arrangements) updateMap();
 }
 updateListenerReadout();
-function moveListener(direction) {
-  remember();
+function moveListener(direction, repeat = false) {
+  const before = captureMove(direction, repeat);
   const speed = 0.3;
   if (direction === "w") camera.position.z -= speed;
   if (direction === "s") camera.position.z += speed;
@@ -729,11 +765,12 @@ function moveListener(direction) {
   camera.position.x = Math.max(-100,Math.min(100,camera.position.x));
   camera.position.z = Math.max(-100,Math.min(100,camera.position.z));
   updateListenerReadout();
+  pushHistory(before);
 }
 window.addEventListener("keydown", e => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target?.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(e.target?.tagName)) return;
   const direction = e.key.toLowerCase();
-  if ('wasd'.includes(direction) && direction.length === 1) moveListener(direction);
+  if ('wasd'.includes(direction) && direction.length === 1) moveListener(direction, e.repeat);
 });
 document.querySelectorAll('[data-move]').forEach(button => {
   button.onclick = () => moveListener(button.dataset.move);

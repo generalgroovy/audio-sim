@@ -256,6 +256,41 @@ test('map keyboard edits preserve height, clamp speakers and provide precision w
   assert.equal(app.run('selectedSpeaker.mesh.position.z'),-5);
 });
 
+test('held map arrow is one move and blocked steps never displace earlier edits',()=>{
+  const app=setup(),map=app.elements.get('roomMap');
+  const marker=app.run('const m=mapMarkers.get("1");m.closest=()=>m;m');
+  const right=repeat=>map.keydown({target:marker,key:'ArrowRight',repeat,preventDefault(){}});
+  right(false);
+  right(false);
+  for(let i=0;i<60;i++)right(true);
+  for(let i=0;i<45;i++)right(false);
+  assert.equal(app.run('selectedSpeaker.mesh.position.x'),5);
+  assert.equal(app.run('history.length'),2);
+  app.elements.get('undo').onclick();
+  assert.equal(app.run('selectedSpeaker.mesh.position.x'),1.5);
+  app.elements.get('undo').onclick();
+  assert.equal(app.run('selectedSpeaker.mesh.position.x'),1);
+});
+
+test('held WASD moves undo separately by direction and skip blocked listener steps',()=>{
+  const app=setup();
+  const press=(key,repeat=false)=>app.context.window.keydown({key,repeat,target:{tagName:'BODY'}});
+  app.run('camera.position.x=100');
+  press('d');
+  assert.equal(app.run('history.length'),0);
+  press('a');
+  press('a',true);
+  press('w');
+  press('w',true);
+  assert.equal(app.run('history.length'),2);
+  assert.ok(app.run('camera.position.z < 5.5'));
+  app.elements.get('undo').onclick();
+  assert.equal(app.run('camera.position.z'),6);
+  assert.equal(app.run('camera.position.x'),99.4);
+  app.elements.get('undo').onclick();
+  assert.equal(app.run('camera.position.x'),100);
+});
+
 test('map drag uses actual geometry, preserves grab offset and becomes one Undo entry',()=>{
   const app=setup(),map=app.elements.get('roomMap');
   app.run('globalThis.marker=mapMarkers.get("1");marker.closest=()=>marker');
